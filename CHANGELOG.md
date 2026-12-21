@@ -2,6 +2,12 @@
 
 All notable changes to **DN2 Patch Breeder** are documented in this file.
 
+## [Unreleased]
+### Changed
+- **FM Tone direction pad rules (`src/genetics.js`):** Applied tips from the Dave Mech Digitone cheat sheet: zone-based B Level (B1/B2 crossfade), Harmonics kept near center on Clean and only extreme on Dirty, tiny ratio offsets on Evolving vs large on Dirty, Detune drift zone on Evolving, and slow, shallow LFOs on Evolving.
+### Fixed
+- **Ratio C/A Offset (`src/genetics.js`):** No longer caught by the Ratio C/A selector rule, so the offset rules now apply to all four offsets.
+
 ## [1.0.0] — Initial Public Release
 ### Added
 - **Init Patch Action (`src/index.html`, `src/app.js`):** Added an `Init` button next to `Undo`/`Redo` that resets all patch parameters to their default values while preserving the active Synth Machine and recording an Undo snapshot.

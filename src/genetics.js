@@ -1,5 +1,9 @@
 // Genetics, Directional X/Y Bias, Linear Child Blending & 16-Child Cloud Generator (V10)
 
+// One 7-bit CC step of a ratio offset is roughly 0.016 (assuming the offset spans about +/-1.0
+// across 0..127, to be confirmed on hardware). The cheat sheet's "tiny" 0.01-0.04 is then 1..3 steps.
+const RATIO_OFFSET_SMALL_STEPS = 3;
+
 function createBasePatchValues(paramDefs) {
   const vals = {};
   for (const p of paramDefs) {
@@ -146,21 +150,91 @@ function applySpecializedParameterLogic(rawVal, currentVal, paramDef, xyTimbre, 
   let val = rawVal;
 
   // 1. FM Tone 1: Harmonics (cc_44, [37..89], center ~63):
-  // Center is darker, extremes (37 or 89) brighten. Not a simple linear dark->bright ramp.
+  // Center is darker, moving away from it brightens. Changing the operator waveforms adds
+  // harmonics fast and turns harsh quickly (Dave Mech cheat sheet), so:
+  // - Dark: pull toward center.
+  // - Bright: moderate moves only (about 15-45% of the half range).
+  // - Clean: keep it very close to center.
+  // - Dirty: the only direction allowed to reach the extremes.
   if (name.startsWith("fm tone") && name.includes("harmonics")) {
     const center = 63;
     const halfSpan = 26;
+    const pickSide = () => (val >= center ? (rng() < 0.7 ? 1 : -1) : (rng() < 0.7 ? -1 : 1));
+
     if (Math.abs(darkBright) > 0.08 && effMut > 0.05) {
       const prob = Math.abs(darkBright) * (0.35 + effMut * 0.45);
       if (rng() < prob) {
+        let target;
         if (darkBright < 0) {
-          // Pull probabilistically toward center (63)
-          const target = center + (rng() + rng() - 1) * (halfSpan * 0.35);
-          val = val + (target - val) * (0.45 + effMut * 0.35);
+          target = center + (rng() + rng() - 1) * (halfSpan * 0.35);
         } else {
-          // Push probabilistically toward either low (37..48) or high (78..89) extreme
-          const sign = (val >= center ? (rng() < 0.7 ? 1 : -1) : (rng() < 0.7 ? -1 : 1));
-          const target = center + sign * halfSpan * (0.55 + rng() * 0.45);
+          target = center + pickSide() * halfSpan * (0.15 + rng() * 0.30);
+        }
+        val = val + (target - val) * (0.45 + effMut * 0.35);
+      }
+    }
+
+    if (Math.abs(cleanDirty) > 0.08 && effMut > 0.05) {
+      const prob = Math.abs(cleanDirty) * (0.35 + effMut * 0.45);
+      if (rng() < prob) {
+        let target;
+        if (cleanDirty < 0) {
+          target = center + (rng() + rng() - 1) * 2;
+        } else {
+          target = center + pickSide() * halfSpan * (0.55 + rng() * 0.45);
+        }
+        val = val + (target - val) * (0.45 + effMut * 0.35);
+      }
+    }
+    return val;
+  }
+
+  // 1b. FM Tone 2: B Level (0..127) is not a plain amount knob.
+  // 0..43 fades B1 in, 43..85 crossfades B1 out and B2 in, 85..127 brings B1 back so both
+  // modulate (Dave Mech cheat sheet). Brightness rises in the outer zones and mostly changes
+  // colour in the middle zone, so the Dark/Bright pad targets zones instead of a linear ramp.
+  if (name.startsWith("fm tone") && name.includes("b level")) {
+    if (Math.abs(darkBright) > 0.08 && effMut > 0.05) {
+      const prob = Math.abs(darkBright) * (0.35 + effMut * 0.45);
+      if (rng() < prob) {
+        let target;
+        if (darkBright < 0) {
+          // Dark: low B1-only zone
+          target = rng() * 36;
+        } else if (rng() < 0.35 + darkBright * 0.35) {
+          // Bright: both B operators modulating
+          target = 85 + rng() * 42;
+        } else {
+          // Bright, gentler: full single operator (B1 at 43 or B2 near 85), any point in the swap zone
+          target = 43 + rng() * 42;
+        }
+        val = val + (target - val) * (0.4 + effMut * 0.4);
+      }
+    }
+    return val;
+  }
+
+  // 1c. FM Tone 1: Detune (0..127).
+  // Up to about 64 it adds slow drift that keeps a sound from going stale; above 64 operators
+  // detune heavily (DN1 manual 11.3.6, Dave Mech cheat sheet).
+  // - Evolving: nudge into the 8..64 drift zone.  Static: pull toward 0.
+  // - Dirty: allow the heavy zone above 64.        Clean: stay at or below the drift zone.
+  if (name.startsWith("fm tone") && name.includes("detune")) {
+    if (Math.abs(staticEvol) > 0.06 && effMut > 0.03) {
+      const prob = Math.abs(staticEvol) * (0.30 + effMut * 0.45);
+      if (rng() < prob) {
+        const target = staticEvol > 0 ? 8 + rng() * 56 : rng() * 6;
+        val = val + (target - val) * (0.35 + effMut * 0.35);
+      }
+    }
+    if (Math.abs(cleanDirty) > 0.08 && effMut > 0.05) {
+      const prob = Math.abs(cleanDirty) * (0.30 + effMut * 0.45);
+      if (rng() < prob) {
+        if (cleanDirty > 0) {
+          const target = 64 + rng() * 63;
+          val = val + (target - val) * (0.35 + effMut * 0.35);
+        } else if (val > 64) {
+          const target = rng() * 64;
           val = val + (target - val) * (0.45 + effMut * 0.35);
         }
       }
@@ -171,7 +245,7 @@ function applySpecializedParameterLogic(rawVal, currentVal, paramDef, xyTimbre, 
   // 2. FM Tone 1: Ratio C / Ratio A (stepped ratios, excluded from continuous linear bias):
   // Low = dark, around ~40% of range = bright, > ~70% = harsh/very bright (happens occasionally).
   // Ratio B (cc_43) is left untouched by bias (handled freely).
-  if (name.startsWith("fm tone") && (name.includes("ratio c") || name.includes("ratio a"))) {
+  if (name.startsWith("fm tone") && !name.includes("offset") && (name.includes("ratio c") || name.includes("ratio a"))) {
     if (Math.abs(darkBright) > 0.08 && effMut > 0.05) {
       const prob = Math.abs(darkBright) * (0.30 + effMut * 0.45);
       if (rng() < prob) {
@@ -195,22 +269,40 @@ function applySpecializedParameterLogic(rawVal, currentVal, paramDef, xyTimbre, 
   }
 
   // 3. FM Tone 4: Ratio Offsets (cc_70..cc_73, center 64):
-  // Center (64) = clean, extremes (0 or 127) = dirty.
+  // Small and large offsets do different jobs (Dave Mech cheat sheet):
+  // - Tiny offsets (about 0.01-0.04, i.e. within RATIO_OFFSET_SMALL_STEPS of 64 in 7-bit CC)
+  //   add slow beating and life -> Evolving.
+  // - Large offsets push sidebands inharmonic -> Dirty.
+  // - Clean and Static both pull back to exactly 64.
+  // Dirty wins over Evolving when both pads ask for something.
   if (name.startsWith("fm tone") && name.includes("ratio") && name.includes("offset")) {
     const center = 64;
-    if (Math.abs(cleanDirty) > 0.08 && effMut > 0.05) {
-      const prob = Math.abs(cleanDirty) * (0.35 + effMut * 0.45);
+    const sideOf = (v) => (v >= center ? (rng() < 0.75 ? 1 : -1) : (rng() < 0.75 ? -1 : 1));
+    let handled = false;
+
+    if (cleanDirty > 0.08 && effMut > 0.05) {
+      const prob = cleanDirty * (0.35 + effMut * 0.45);
       if (rng() < prob) {
-        if (cleanDirty < 0) {
-          // Clean: gently pull toward center 64
-          const target = center + (rng() + rng() - 1) * 14;
-          val = val + (target - val) * (0.45 + effMut * 0.35);
-        } else {
-          // Dirty: push probabilistically toward extremes (away from 64)
-          const sign = (val >= center ? (rng() < 0.75 ? 1 : -1) : (rng() < 0.75 ? -1 : 1));
-          const target = center + sign * (24 + rng() * 39);
-          val = val + (target - val) * (0.4 + effMut * 0.4);
-        }
+        const target = center + sideOf(val) * (24 + rng() * 39);
+        val = val + (target - val) * (0.4 + effMut * 0.4);
+        handled = true;
+      }
+    }
+
+    if (!handled && staticEvol > 0.06 && effMut > 0.03) {
+      const prob = staticEvol * (0.30 + effMut * 0.45);
+      if (rng() < prob) {
+        const steps = 1 + rng() * (RATIO_OFFSET_SMALL_STEPS - 1);
+        const target = center + sideOf(val) * steps;
+        val = val + (target - val) * (0.75 + effMut * 0.2);
+        handled = true;
+      }
+    }
+
+    if (!handled) {
+      const pullAmt = Math.max(cleanDirty < -0.08 ? -cleanDirty : 0, staticEvol < -0.06 ? -staticEvol : 0);
+      if (pullAmt > 0 && effMut > 0.03 && rng() < pullAmt * (0.35 + effMut * 0.45)) {
+        val = val + (center - val) * (0.75 + effMut * 0.2);
       }
     }
     return val;
@@ -244,15 +336,47 @@ function applySpecializedParameterLogic(rawVal, currentVal, paramDef, xyTimbre, 
         const pull = Math.abs(staticEvol) * (0.35 + effMut * 0.45);
         val = val + (target - val) * Math.min(0.8, pull);
       } else {
-        // Evolving: push away from 64 (preserving current polarity if already offset, else random polarity)
+        // Evolving: move away from 64, keeping the current polarity if there is one.
+        // Living, non-stale sounds come from slow LFOs at very low depth (Dave Mech cheat
+        // sheet: 0.01-1.00), so most moves stay shallow (1..6 CC steps, the finest 7-bit CC
+        // allows). Deeper sweeps still happen, more often as the pad goes further up.
         const curOffset = currentVal - center;
-        const sign = Math.abs(curOffset) > 4
+        const sign = Math.abs(curOffset) > 0
           ? (curOffset > 0 ? 1 : -1)
           : (rng() < 0.5 ? -1 : 1);
-        const mag = 16 + rng() * 47 * staticEvol;
+        const deep = rng() < 0.15 + staticEvol * 0.2;
+        const mag = deep ? 8 + rng() * 40 * staticEvol : 1 + rng() * 5;
         const target = center + sign * mag;
         const pull = staticEvol * (0.30 + effMut * 0.45);
         val = val + (target - val) * Math.min(0.75, pull);
+      }
+    }
+    return val;
+  }
+
+  // 5b. LFO 1/2/3 Speed (0..127, 64 = stopped, display -64..63):
+  // Evolving favours slow movement: speed 2..16 either way, keeping the current direction.
+  if (group === "lfo" && name.includes("speed")) {
+    const center = 64;
+    if (staticEvol > 0.06 && effMut > 0.03) {
+      const prob = staticEvol * (0.30 + effMut * 0.40);
+      if (rng() < prob) {
+        const sign = currentVal >= center ? 1 : -1;
+        const target = center + sign * (2 + rng() * 14);
+        val = val + (target - val) * (0.4 + effMut * 0.35);
+      }
+    }
+    return val;
+  }
+
+  // 5c. LFO 1/2/3 Multiplier (0..11 = BPM x1..x2K, 12..23 = free x1..x2K):
+  // Evolving keeps the LFO in the same family (BPM or free) but favours x1, x2 or x4.
+  if (group === "lfo" && name.includes("multiplier") && (paramDef.ccMax ?? 127) === 23) {
+    if (staticEvol > 0.06 && effMut > 0.03) {
+      const prob = staticEvol * (0.25 + effMut * 0.35);
+      if (rng() < prob) {
+        const base = Math.round(currentVal) >= 12 ? 12 : 0;
+        val = base + Math.floor(rng() * 3);
       }
     }
     return val;
@@ -358,8 +482,9 @@ function computeDirectionalBias(paramDef, xyTimbre, xyEnv) {
   if (name.startsWith("fm drum") && (name.includes("mod a") || name.includes("mod b"))) {
     bias += darkBrightBias * 0.34;
   }
-  // FM Tone A Level / B Level (FM amount, rising = bright)
-  if (name.startsWith("fm tone") && (name.includes("a level") || name.includes("b level"))) {
+  // FM Tone A Level (FM amount, rising = bright).
+  // B Level is not linear (B1/B2 crossfade) and is handled by zones in applySpecializedParameterLogic.
+  if (name.startsWith("fm tone") && name.includes("a level")) {
     bias += darkBrightBias * 0.36;
   }
 

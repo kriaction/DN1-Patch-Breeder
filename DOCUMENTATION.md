@@ -67,6 +67,12 @@ To maximize hardware responsiveness and compatibility, `normalizeParamTransport(
 - **Time Pad (`xyEnv`):**
   - **X-axis (`0.0 → 1.0`):** Short/Perc ↔ Long/Pad (biases amp/filter decay, release, and sustain).
   - **Y-axis (`0.0 → 1.0`):** Static ↔ Evolving (biases modulation depths, LFO activity, and time-varying movement).
+- **FM Tone rules from the Dave Mech Digitone cheat sheet:**
+  - **B Level** is treated by zones, not as a linear amount: 0–43 fades B1 in, 43–85 crossfades B1 to B2, 85–127 has both. Dark favours the low B1 zone; Bright favours 85–127 or a full single operator.
+  - **Harmonics** gets harsh fast: Clean keeps it within about ±2 of center, Bright makes moderate moves, and only Dirty reaches the extremes.
+  - **Ratio offsets:** tiny offsets (1–3 CC steps from 64, about 0.01–0.04) are used by Evolving for slow beating; large offsets belong to Dirty; Clean and Static pull back to 64.
+  - **Detune:** Evolving nudges it into the 8–64 drift zone, Static pulls it to 0, Dirty allows the heavy zone above 64, Clean keeps it at 64 or below.
+  - **LFOs on Evolving** go slow and shallow: depth mostly 1–6 steps from center (occasionally deeper), speed 2–16 from stop, multiplier x1–x4 in the same BPM/free family.
 
 ### Coded Guardrails & Locks
 - **Presence Guardrails:** Key presence parameters (`Amp Volume`, `Amp Sustain`, `Amp Decay`, etc.) operate within safe musical bounds when `mutationAmount` is high to avoid silent or clipping patches, and gradually relax toward full parameter freedom as `mutationAmount` is lowered for fine-tuning.
