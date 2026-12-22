@@ -16,6 +16,16 @@ Keep seed Fixed and reuse the exact same inputs to reproduce a cloud. Without Fi
 
 Hybrid averages continuous parameters and selects discrete values by family. Blend takes discrete values from the highest weight. Crossover picks a weighted donor for each family. Explicit donors override these modes. All-zero weights are equal.
 
+### FM Tone and LFO pad rules
+
+These come from the Dave Mech Digitone cheat sheet. They act only when a pad is off center, and Guidance scales them.
+
+- **Harmonics:** Clean stays within about 2 steps of center, Bright moves moderately, only Dirty reaches the extremes.
+- **B Level:** works by zones. 0–43 fades B1 in, 43–85 crossfades B1 to B2, 85–127 has both. Dark favours the low zone, Bright the upper ones.
+- **Ratio offsets:** Evolving uses tiny offsets for slow beating, Dirty large ones. Clean and Static return to 64.
+- **Detune:** Evolving uses the 8–64 drift zone, Dirty the heavy zone above 64, Static goes to 0.
+- **LFOs on Evolving:** mostly shallow depth, slow speed, multiplier x1 to x4 in the same BPM or free family.
+
 ## 3. Editor and recall
 
 Choose a section or search across all sections. Changes restricts the result to differences from the parent. Numbers accept Enter or blur, Escape cancels. White marks show neutral values, orange marks show the parent. Double-click a slider for its default, Shift-drag for precision, or use the arrow button to restore the parent value. Green and blue diagrams show schematic AMP and filter ADSR values. Drag the four handles. LFO indicators assume destination 0 means off and speed/depth 64 are neutral.

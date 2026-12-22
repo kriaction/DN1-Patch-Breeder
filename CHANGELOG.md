@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased] · DN1 fork
+
+- Merged DN2 Patch Breeder 1.1.0.
+- Added FM Tone and LFO pad rules from the Dave Mech Digitone cheat sheet, rewritten for the 1.1.0 engine as `DN2Profile.steer` (`src/profile.js`). Bright raises A Level again.
+- Fixed the Preserve checkboxes (ADSRs, Rhythm, Timbre), which locked nothing.
+
 ## [1.1.0] · 2026-12-19
 
 - Replaced global edge compression, level floors and forced pan/volume pulls with profile-based generation. Zero mutation preserves the incoming parent exactly.

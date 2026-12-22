@@ -194,6 +194,7 @@ function generateCloud16(parent, defs, options={}) {
       if(meta.discrete){
         const rate=/destination/i.test(p.name)?.12:.53;
         if(rng()<noise*rate) child[p.id]=p.ccMin+Math.floor(rng()*(span+1));
+        child[p.id]=quantize(DN2Profile.steer(p,child[p.id]??v,v,{t,e,amount,guidance:g,spread,rng}),p);
         continue;
       }
       const {base,shift}=DN2Profile.target(p,shape,t,e,duration);
@@ -205,7 +206,7 @@ function generateCloud16(parent, defs, options={}) {
       if(p.group==='amp' && /volume|pan/i.test(p.name)) width*=.16;
       if(meta.pitch) width*=.24;
       if(p.group==='lfo' && /depth/i.test(p.name) && v===64) width*=.35;
-      let next=center+jitter()*width;
+      let next=DN2Profile.steer(p,center+jitter()*width,v,{t,e,amount,guidance:g,spread,rng});
       if(shape?.perc && g>0 && p.group==='amp'){
         if(p.cc===87 && (spread?rng()<strength:strength>=.5)) next=0;
         if([84,85].includes(p.cc) && (spread?rng()<strength:strength>=.5)) next=base+Math.abs(jitter())*noise*9;
