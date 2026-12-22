@@ -351,7 +351,7 @@ function initStudio(){
     }
   };
 
-  for (const role of ['ADSRs', 'Rhythm', 'Timbre']) {
+  for (const role of ['envelope', 'rhythm', 'timbre']) {
     const meta = roleMeta[role] || { label: role, title: '' };
     const label = document.createElement('label');
     label.title = meta.title;
