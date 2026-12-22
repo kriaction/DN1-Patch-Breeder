@@ -1,6 +1,18 @@
 # Changelog
 
-All notable changes to **DN2 Patch Breeder** are documented in this file.
+## DN1 Patch Breeder
+
+### [0.1.0] · 2026-12-23 · Design preview
+
+Documentation only. The code is still the Digitone II version.
+
+- Rewrote the README for the DN1 project: status, design, what is missing and what is next.
+- Added pictures of the UI mockup.
+- Started separate version numbers for the DN1 project.
+
+## DN2 Patch Breeder (original project)
+
+The versions below belong to [DN2 Patch Breeder](https://github.com/McTower2/DN2-Patch-Breeder), which this project is based on.
 
 ## [1.0.0] — Initial Public Release
 ### Added
