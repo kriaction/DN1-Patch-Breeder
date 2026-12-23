@@ -1,10 +1,24 @@
 # Changelog
 
-## [Unreleased] · DN1 fork
+## DN1 Patch Breeder
 
-- Merged DN2 Patch Breeder 1.1.0.
-- Added FM Tone and LFO pad rules from the Dave Mech Digitone cheat sheet, rewritten for the 1.1.0 engine as `DN2Profile.steer` (`src/profile.js`). Bright raises A Level again.
+### [Unreleased]
+
+- Updated the code to DN2 Patch Breeder 1.1.0. It still controls the Digitone II.
+- Added FM Tone and LFO pad rules from the Dave Mech Digitone cheat sheet as `DN2Profile.steer` (`src/profile.js`). Bright raises A Level again.
 - Fixed the Preserve checkboxes (ADSRs, Rhythm, Timbre), which locked nothing.
+
+### [0.1.0] · 2026-12-23 · Design preview
+
+Documentation only. The code is still the Digitone II version.
+
+- Rewrote the README for the DN1 project: status, design, what is missing and what is next.
+- Added pictures of the UI mockup.
+- Started separate version numbers for the DN1 project.
+
+## DN2 Patch Breeder (original project)
+
+The versions below belong to [DN2 Patch Breeder](https://github.com/McTower2/DN2-Patch-Breeder), which this project is based on.
 
 ## [1.1.0] · 2026-12-19
 
