@@ -88,6 +88,6 @@ The order may change, because the hardware checks have to wait until a DN1 is av
 - [DN2 Patch Breeder](https://github.com/McTower2/DN2-Patch-Breeder) by McTower2: the original tool and code, inspired by Sean Luke's Edisyn.
 - [Digitone FM Bible](https://github.com/cemergin/digitone-fm-bible) by cemergin: the main reference for the planned recipes.
 - Dave Mech's Digitone cheat sheet: the source of the new direction pad rules.
-- [u/shhimhuntingrabbits](https://www.reddit.com/user/shhimhuntingrabbits) on Reddit: for the push to start this port.
+- A kind stranger on Reddit: for the push to start this port.
 
 Released under the [MIT License](LICENSE). This is an unofficial project, not affiliated with or endorsed by Elektron. Changes are listed in the [changelog](CHANGELOG.md).
