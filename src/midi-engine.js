@@ -13,7 +13,7 @@ class MidiEngine {
     this.activeGateNotes = new Set(); // Notes currently held via gate events
   }
 
-  async init() {
+async init() {
     if (!navigator.requestMIDIAccess) {
       this._emitStatus("Web MIDI unsupported (use Chrome, Edge, or Brave)", false);
       return false;

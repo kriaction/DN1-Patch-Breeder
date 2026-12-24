@@ -1,4 +1,4 @@
-const CACHE_NAME = "dn2-patch-breeder-v1.0.0";
+const CACHE_NAME = "dn2-patch-breeder-v1.1.0";
 const STATIC_ASSETS = [
   "./",
   "./index.html",
@@ -8,7 +8,7 @@ const STATIC_ASSETS = [
   "./midi-engine.js",
   "./presets.js",
   "./genetics.js",
-  "./app.js",
+  "./profile.js", "./studio.js", "./app.js",
   "./factory-presets.json"
 ];
 
@@ -24,7 +24,7 @@ self.addEventListener("activate", (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((key) => key !== CACHE_NAME)
+          .filter((key) => key.startsWith("dn2-patch-breeder-") && key !== CACHE_NAME)
           .map((key) => caches.delete(key))
       )
     )

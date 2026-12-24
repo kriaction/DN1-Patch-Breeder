@@ -19,16 +19,11 @@ JS_FILES = [
     "midi-engine.js",
     "presets.js",
     "genetics.js",
+    "profile.js", "studio.js",
     "app.js",
 ]
 
-OFFLINE_SW_GUARD_JS = """
-if ("serviceWorker" in navigator && window.location.protocol !== "file:") {
-  navigator.serviceWorker.getRegistrations().then((regs) => {
-    regs.forEach((reg) => reg.unregister());
-  }).catch(() => {});
-}
-""".strip()
+OFFLINE_SW_GUARD_JS = ""
 
 
 def read_file(name):

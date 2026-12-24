@@ -1,24 +1,42 @@
-# DN2 Patch Breeder — Technical Documentation
+# DN2 Patch Breeder 1.1 · User guide
 
-## 1. Architecture Overview
+[Italian extended guide](DOCUMENTATION.it.md) · [Architecture](ARCHITECTURE.md)
 
-**DN2 Patch Breeder** is a zero-dependency Vanilla JavaScript Web MIDI application organized into modular ES/browser scripts under `src/`.
+## 1. Workspace
 
-### Module Responsibilities
+At 1120 CSS pixels and above, the grid, direction panel and editor share one view. Smaller screens stack the panels. The parent bar and tiles select and transmit a sound on press. Play on Click controls note triggering. Preview uses the selected root, octave and voicing. A/B holds the parent and restores the current patch on release. The app does not read hardware patches.
 
-| Module | Responsibility |
-| :--- | :--- |
-| `src/dn2-map.js` | Declarative parameter schema (`DN2_MAP`) derived from the Digitone II MIDI specification. Defines synth machines (`fm_tone`, `fm_drum`, `wavetone`, `swarmer`, `custom_cc`), filter parameters, shared groups (`amp`, `fx`, `lfo`), CC/NRPN addresses, min/max/default ranges, and transport normalization. |
-| `src/midi-engine.js` | Encapsulates `navigator.requestMIDIAccess({ sysex: false })`. Handles 7-bit CC (`0xB0`), 7-bit & 14-bit NRPN (`CC 99` MSB, `CC 98` LSB, `CC 6` Data Entry MSB, `CC 38` Data Entry LSB), and event-driven `noteOn`/`noteOff` gate tracking via `activeGateNotes`. |
-| `src/genetics.js` | Pure evolutionary math: base patch instantiation (`createBasePatchValues`), lock evaluation (`isParamLocked`), perceptual X/Y vector biasing, musical guardrails (anti-silence / anti-clipping), linear multi-parent interpolation (`blendChildrenLinear`), and 16-child cloud generation (`generateCloud16`). |
-| `src/presets.js` | `PresetPoolStore` backed by `localStorage`. Manages immutable `factory` presets and mutable `user` presets, including single-patch `.json` and multi-preset `.zip` serialization/deserialization. |
-| `src/app.js` | Central application state (`state`), DOM event binding, pointer-capture gate handling, parameter inspector rendering (3 collapsible rows: `SYN`, `FLTR / AMP / FX`, `MOD`), and 10-level Undo/Redo state snapshots. |
-| `src/index.html` & `src/style.css` | Semantic layout and dark-mode CSS grid system. |
-| `scripts/build_offline.py` | Build utility that inlines CSS and JS modules from `src/` into a standalone offline HTML bundle (`dist/dn2-breeder-offline.html`). |
+Use + or right-click to select sources. With no selection Generate keeps the parent. One source promotes it. Multiple sources build a weighted parent. Preview Next Parent uses the same mix as Generate. Mutation applies afterwards. The lock controls protect variation and Randomize All, while a newly promoted parent can have different values. Lock Machine suppresses machine transmission and automatic machine switches.
 
----
+## 2. Sound design
 
-## 2. MIDI Specification & Hardware Constraints
+Mutation scales the change. Diversity controls random spread and discrete changes. Guidance scales archetype and directional influence. Free uses only pad guidance. The percussion profiles favor short attacks and zero sustain with positive decay and release. Their targets are experimental MIDI values. Explore varies the rows from conservative to timbral, structural and experimental in original order. Distance, Duration and Brightness sort by normalized parameter difference, AMP decay plus release, and filter frequency.
+
+Keep seed Fixed and reuse the exact same inputs to reproduce a cloud. Without Fixed, Generate rolls a seed after computing the next parent. Live XY edits the active patch from the starting values of each gesture. In the mixer it sends temporary previews. The morph surface uses linear weights for two sources and inverse squared distance for three or more.
+
+Hybrid averages continuous parameters and selects discrete values by family. Blend takes discrete values from the highest weight. Crossover picks a weighted donor for each family. Explicit donors override these modes. All-zero weights are equal.
+
+### FM Tone and LFO pad rules
+
+These come from the Dave Mech Digitone cheat sheet. They act only when a pad is off center, and Guidance scales them.
+
+- **Harmonics:** Clean stays within about 2 steps of center, Bright moves moderately, only Dirty reaches the extremes.
+- **B Level:** works by zones. 0–43 fades B1 in, 43–85 crossfades B1 to B2, 85–127 has both. Dark favours the low zone, Bright the upper ones.
+- **Ratio offsets:** Evolving uses tiny offsets for slow beating, Dirty large ones. Clean and Static return to 64.
+- **Detune:** Evolving uses the 8–64 drift zone, Dirty the heavy zone above 64, Static goes to 0.
+- **LFOs on Evolving:** mostly shallow depth, slow speed, multiplier x1 to x4 in the same BPM or free family.
+
+## 3. Editor and recall
+
+Choose a section or search across all sections. Changes restricts the result to differences from the parent. Numbers accept Enter or blur, Escape cancels. White marks show neutral values, orange marks show the parent. Double-click a slider for its default, Shift-drag for precision, or use the arrow button to restore the parent value. Green and blue diagrams show schematic AMP and filter ADSR values. Drag the four handles. LFO indicators assume destination 0 means off and speed/depth 64 are neutral.
+
+Keep stores a session copy. Recalling it replaces the active slot on a compatible machine. Lineage recalls one of 32 generation snapshots. Undo/Redo cover 10 changes. Save writes to browser storage. Export a JSON bank or selected ZIP for backup. Import preset files through Preset Pool. The shape Import and Export buttons are separate.
+
+## 4. Audio Lab
+
+Use headphones at low level and stop external sequencing. List inputs requests permission. Choose the hardware return and press Run 16. The app sends one patch at a time, waits 300 ms, plays MIDI 60 at velocity 90 for approximately 300 ms and measures 1.5 seconds per patch. Stop interrupts the run. The JSON report includes parameters, RMS and spectral centroid frames. No waveform is retained. Effects tails, latency, microphone noise and routing can affect results. Hardware validation is pending.
+
+## 5. MIDI Specification & Hardware Constraints
 
 ### Channel & Pitch Mapping
 - **Default MIDI Channel:** `10` (0-indexed `9`), matching Elektron Digitone II's default **Auto Channel**.
@@ -52,30 +70,3 @@ To maximize hardware responsiveness and compatibility, `normalizeParamTransport(
   - Filter Envelope (`Attack`, `Decay`, `Sustain`, `Release`, `Depth`), `Base`, `Width`, `Key Tracking`, `Env Reset`.
 
 ---
-
-## 3. Evolutionary Algorithm & Guardrails (`src/genetics.js`)
-
-### Breeding Logic
-1. **0 Selected Patches:** `nextParent = currentParent`. Generates 16 children mutated around `nextParent`.
-2. **1 Selected Patch:** `nextParent = selectedPatch`. Generates 16 children mutated around `nextParent`.
-3. **2+ Selected Patches (Parent and/or Children):** `nextParent = blendChildrenLinear(selectedPatches)`. Computes an equal-weight linear average across all selected patches (rounding discrete integers) and generates 16 children around the blended result.
-
-### X/Y Perceptual Pads
-- **Timbre Pad (`xyTimbre`):**
-  - **X-axis (`0.0 → 1.0`):** Dark ↔ Bright (biases filter frequency, harmonics, FM modulation depth, and high-frequency content).
-  - **Y-axis (`0.0 → 1.0`):** Clean/Soft ↔ Hard/Dirty (biases resonance, overdrive, bit/sample-rate reduction, and wavefolding/feedback).
-- **Time Pad (`xyEnv`):**
-  - **X-axis (`0.0 → 1.0`):** Short/Perc ↔ Long/Pad (biases amp/filter decay, release, and sustain).
-  - **Y-axis (`0.0 → 1.0`):** Static ↔ Evolving (biases modulation depths, LFO activity, and time-varying movement).
-
-### Coded Guardrails & Locks
-- **Presence Guardrails:** Key presence parameters (`Amp Volume`, `Amp Sustain`, `Amp Decay`, etc.) operate within safe musical bounds when `mutationAmount` is high to avoid silent or clipping patches, and gradually relax toward full parameter freedom as `mutationAmount` is lowered for fine-tuning.
-- **User Locks:** Any parameter covered by an active GUI padlock toggle (`Pitch/Ratio`, dynamic `SYN Page 1–4`, `FLTR Page 1`, `FLTR Page 2`, `AMP`, `FX Track`, `FX Send`, `LFO 1–3`, or individual parameter padlocks) is strictly preserved (`delta = 0`).
-
----
-
-## 4. Event-Driven Gate Engine (`src/midi-engine.js`)
-
-All preview triggers (Topbar `Preview`, `Preview Next Parent`, Preset Pool `Preview`, and Parent/Child tiles when *Play on Click* is active) follow a **zero-timer** lifecycle:
-- **Start (`pointerdown`):** Sends patch parameters, registers notes in `activeGateNotes`, and transmits `Note On`.
-- **Stop (`pointerup`, `pointercancel`, `lostpointercapture`, `window.blur`, `Escape`):** Flushes `activeGateNotes` with `Note Off` messages. No `setTimeout` is ever used to cut notes.

@@ -11,7 +11,7 @@
 <body>
   <header class="topbar">
     <div class="brand">
-      <span class="brand-badge">DN2 · Patch Breeder</span>
+      <span class="brand-badge">DN2 / Breeder 1.1</span>
       <div class="field-group topbar-machine-group">
         <label for="machineSelect">MACHINE</label>
         <select id="machineSelect" title="Select Synth Machine (or Custom CC for custom firmwares)"></select>
@@ -71,9 +71,14 @@
     </div>
   </header>
 
-  <div id="helpPopover" class="help-popover hidden">
+  <dialog id="lab">
+ <h2>Audio Lab</h2><p>Measure 16 children at note 60, velocity 90. Check the MIDI destination, lower monitoring volume and stop the sequencer first. This will play every child and restore the active patch afterwards.</p>
+ <p>Choose the Digitone input after granting audio permission. Measurements stay on this device. No audio files are saved.</p>
+ <div class="tools"><button id="inputs">List audio inputs</button><select id="audioIn" aria-label="Recording input"></select>
+ <button id="measure" disabled>Run 16</button><button id="stopLab">Close</button></div><p id="labInfo" role="status"></p></dialog>
+ <div id="helpPopover" class="help-popover hidden">
     <div>
-      Load presets from the <strong>Preset Pool</strong> and click <strong>Generate</strong> to create Patch variations, 
+      Use + to select donors. Choose Weights / Morph to mix them. Hold A/B to hear the parent. Green curves show AMP, blue curves show FLTR. Double-click a slider to reset. Live XY edits the active patch. <br>Load presets from the <strong>Preset Pool</strong> and click <strong>Generate</strong> to create Patch variations, 
       then choose your favorite sounds from the <strong>grid</strong> and mix them together to create a new <strong>PARENT PATCH</strong>. 
       <br>Keep generating until you find the perfect sound, then save it on your <strong>Digitone 2</strong> as a preset for future use.
       <br><strong>Warning:</strong> you must activate "MIDI Port -> Receive notes AND cc/nrpn" on your Digitone 2 for this tool to work properly.
@@ -87,7 +92,7 @@
       <!-- LEFT: Parent Anchor + 16 Children + Preview Next Parent + Evolution Controls -->
       <section class="panel">
         <div class="panel-header">
-          <h2 class="panel-title">Evolution Grid · Generate Random Patch Variations and Breed Them Together</h2>
+          <select id="sort" aria-label="Tile order" title = "Sort order for the grid tiles"><option value="">Grid · 01–16</option><option>Distance</option><option>Duration</option><option>Brightness</option></select>
           <div class="header-actions">
             <label class="toggle-label compact-toggle" title="When ON, holding a tile sustains note(s) until released; turn OFF while Digitone sequences">
               <input id="triggerOnSelectCb" type="checkbox" checked />
@@ -113,8 +118,14 @@
         <div id="patchGrid" class="grid-4x4"></div>
 
         <!-- Hold preview for what becomes the next parent -->
-        <div class="next-parent-row">
-          <button id="previewNextParentBtn" class="cyan-btn next-parent-hold-btn" type="button" title="Hold down to audition the next parent (current parent if 0 selected, selected child if 1 selected, equal linear blend if 2+ selected); release to stop">
+        <div class="tools">
+ <select id="mode" aria-label="Breeding mode" title="Hybrid: weighted continuous + family discrete · Blend: continuous + top-weight discrete · Crossover: section donors"><option>Hybrid</option><option>Blend</option><option>Crossover</option></select>
+ <button id="mixBtn">Weights / Morph</button>
+ <button id="star" title="Temporary session keep (not persisted across reload; save to bank to keep permanently)">☆ Keep</button>
+ <select id="shelf" aria-label="Recall favourite"><option value="">Favourites</option></select>
+ </div><div id="mixer" hidden><div id="weights"></div><div id="morph"></div><div id="donors" class="tools"></div></div>
+ <div class="next-parent-row">
+          <button id="previewNextParentBtn" class="cyan-btn next-parent-hold-btn" type="button" title="Hold down to audition the next parent (current parent if 0 selected, selected child if 1 selected, weighted mix if 2+ selected); release to stop">
             Preview Next Parent
           </button>
         </div>
@@ -127,7 +138,7 @@
           </div>
 
           <div class="header-actions evo-generate-wrap">
-            <button id="generateBtn" class="primary generate-wide-btn" type="button" title="Generate 16 children: 0 selected keeps parent; 1 selected promotes child; 2+ selected blends equally into new parent">Generate</button>
+            <button id="generateBtn" class="primary generate-wide-btn" type="button" title="Generate 16 children: 0 selected keeps parent; 1 selected promotes child; 2+ selected mixes into new parent">Generate</button>
           </div>
         </div>
       </section>
@@ -135,13 +146,25 @@
       <!-- RIGHT: X/Y Directional Pads + Locks -->
       <section class="panel">
         <div class="panel-header">
-          <h2 class="panel-title">Directional Bias: Shape Your Sound Evolution</h2>
+          <h2 class="panel-title">Direction</h2>
           <div class="header-actions">
-            <button id="resetXyBtn" type="button">Center Pads</button>
+            <!-- watch out for this display none. so far is wanted (no user should access it directly).
+                 next versions might want to implement it, so be aware -->
+            <button id="labBtn" title="Experimental audio measurement dialog" 
+              style="display:none;">Audio Lab
+            </button>
+
+            <button id="resetXyBtn" type="button" title="Reset Timbre and Time pads to 50% / 50%">Center Pads</button>
           </div>
         </div>
 
-        <div class="xy-row">
+        <div class="tools">
+ <select id="shape" aria-label="Sound archetype" title="Soft target profiles (gentle pull, not hard presets - combine with Guidance and X/Y)"><option>Free</option></select>
+ <label><input type="checkbox" id="explore"> Explore</label>
+ <label><input type="checkbox" id="live"> Live XY</label>
+ <button id="shapeIn" title="Import archetype JSON">Import</button><button id="shapeOut" title="Export archetype JSON">Export</button>
+ </div>
+ <div class="xy-row">
           <!-- Pad 1: Timbre -->
           <div id="xyTimbrePad" class="xy-pad">
             <div class="xy-crosshair-h"></div>
@@ -173,10 +196,23 @@
           </div>
         </div>
 
-        <div class="panel-header">
-          <h2 class="panel-title">Lock Parameters Randomization</h2>
+        <div class="amounts">
+ <label>Diversity<input type="range" id="diversity" value="55"><output>55%</output></label>
+ <label>Guidance<input type="range" id="guidance" value="75"><output>75%</output></label>
+ </div><div class="tools">Seed <input type="number" min="0" max="4294967295" id="seed" value="42">
+ <button id="dice" title="Roll seed">Roll</button><label><input type="checkbox" id="fixed"> Fixed</label>
+ <select id="historyList" aria-label="Generation history"><option value="">Lineage</option></select></div>
+ <div class="panel-header">
+          <h2 class="panel-title">Preserve</h2>
         </div>
-        <div id="groupLocksContainer" class="locks-row"></div>
+        <div id="roles" class="tools"></div><div id="groupLocksContainer" class="locks-row"></div>
+        <details id="midiLogDetails" class="midi-log-details">
+  <summary class="midi-log-summary">
+    <span>MIDI Log</span>
+    <span id="midiLogCount" class="midi-log-count">0</span>
+  </summary>
+  <div id="midiLog" class="log-box">Ready. Connected on MIDI Ch 10 (Auto Channel). Hold any tile to play.</div>
+</details>
       </section>
     </div>
 
@@ -184,7 +220,7 @@
     <section class="panel">
       <div class="panel-header">
         <div class="inspector-title-group">
-          <h2 class="panel-title">full Parameters list &amp; individual Locks</h2>
+          <h2 class="panel-title">Editor</h2>
           <span id="activeSlotBadge" class="active-slot-pill">Parent Patch</span>
         </div>
         <div class="header-actions">
@@ -194,7 +230,10 @@
         </div>
       </div>
 
-      <div id="inspectorContainer" class="inspector-rows">
+      <div class="tools"><input type="search" placeholder="Find parameter…" id="findParam"><label>
+        <input id="changed" type="checkbox" title="Show only parameters modified relative to the parent/baseline"> Changes</label></div>
+ <div class="tools" id="tabs"></div><div id="curves"></div>
+ <div id="inspectorContainer" class="inspector-rows">
         <!-- Row 1: 3-column span SYN with internal 2-column scrollable slider layout -->
         <div class="inspector-row-3">
           <div class="inspector-card span-3">
@@ -269,7 +308,6 @@
         </div>
       </div>
 
-      <div id="midiLog" class="log-box">Ready. Connected on MIDI Ch 10 (Auto Channel). Hold any tile to play.</div>
     </section>
   </main>
 
@@ -331,6 +369,8 @@
   <script src="midi-engine.js"></script>
   <script src="presets.js"></script>
   <script src="genetics.js"></script>
+  <script src="profile.js"></script>
+  <script src="studio.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

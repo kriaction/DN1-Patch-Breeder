@@ -2,6 +2,12 @@
 
 ## DN1 Patch Breeder
 
+### [Unreleased]
+
+- Updated the code to DN2 Patch Breeder 1.1.0. It still controls the Digitone II.
+- Added FM Tone and LFO pad rules from the Dave Mech Digitone cheat sheet as `DN2Profile.steer` (`src/profile.js`). Bright raises A Level again.
+- Fixed the Preserve checkboxes (ADSRs, Rhythm, Timbre), which locked nothing.
+
 ### [0.1.0] · 2026-12-23 · Design preview
 
 Documentation only. The code is still the Digitone II version.
@@ -13,6 +19,16 @@ Documentation only. The code is still the Digitone II version.
 ## DN2 Patch Breeder (original project)
 
 The versions below belong to [DN2 Patch Breeder](https://github.com/McTower2/DN2-Patch-Breeder), which this project is based on.
+
+## [1.1.0] · 2026-12-19
+
+- Replaced global edge compression, level floors and forced pan/volume pulls with profile-based generation. Zero mutation preserves the incoming parent exactly.
+- Added deterministic seeds, independent spread and guidance, Explore rows, ten JSON archetypes and Free mode.
+- Added Hybrid, Blend and Crossover, normalized weights, a morph surface and explicit group donors.
+- Reworked the desktop into three panels with editable values, neutral and parent marks, envelope handles, search, session favourites and branching history.
+- Added local Audio Lab measurements (inside the code but hidden to users), an isolated browser smoke test and engine regression tests.
+- Preserved the preset storage key and preset exchange format. Existing sessions and old random sequences cannot be replayed across versions. Scoped service worker cleanup to DN2 caches.
+- Hardware listening and calibration pending. Desktop build tested with simulated MIDI.
 
 ## [1.0.0] — Initial Public Release
 ### Added

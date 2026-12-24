@@ -17,7 +17,7 @@ It is a port of [DN2 Patch Breeder](https://github.com/McTower2/DN2-Patch-Breede
 | Plan for translating Digitone II parameters to the DN1 | Done, a few values still to check on a DN1 |
 | Screen design | Clickable mockup, still being refined |
 | Choice of features to take from DN2 Patch Breeder 1.1.0 | Done |
-| Update to the 1.1.0 code, with extra rules for the direction pads | Waiting in [pull request 2](https://github.com/kriaction/DN1-Patch-Breeder/pull/2) |
+| Update to the 1.1.0 code, with extra rules for the direction pads | Done, not heard on hardware yet |
 | DN1 version of the code | Not started |
 | Starter sounds and Breed mode | Planned, recipes not written yet |
 | Test on a real DN1 | Not done |

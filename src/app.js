@@ -1,4 +1,4 @@
-// Main UI Controller for DN2 Patch Breeder (v7)
+// Main UI Controller for DN2 Patch Breeder (1.1.0)
 
 const midi = new MidiEngine();
 const poolStore = new PresetPoolStore();
@@ -73,11 +73,16 @@ function logMsg(msg) {
   const box = el("midiLog");
   if (!box) return;
   const time = new Date().toLocaleTimeString("en-GB", { hour12: false });
-  box.innerHTML = `<div>[${time}] ${msg}</div>` + box.innerHTML;
+  const line = document.createElement("div");
+  line.textContent = "[" + time + "] " + msg;
+  box.prepend(line);
+  while (box.childElementCount > 100) box.lastElementChild.remove();
+  const countEl = el("midiLogCount");
+  if (countEl) countEl.textContent = String(box.childElementCount);
 }
 
 function registerServiceWorker() {
-  if (!("serviceWorker" in navigator)) return;
+  if (window.__EMBEDDED_FACTORY_PRESETS__ || !("serviceWorker" in navigator)) return;
   const isSecureContext =
     window.location.protocol === "https:" ||
     window.location.hostname === "localhost" ||
@@ -258,7 +263,7 @@ function currentLockFlags() {
     lockLfo1: state.lockLfo1,
     lockLfo2: state.lockLfo2,
     lockLfo3: state.lockLfo3,
-    manualLockedIds: state.manualLockedIds
+    preserve: preservedRoles(), manualLockedIds: state.manualLockedIds
   };
 }
 
@@ -278,7 +283,11 @@ function renderGroupLocks() {
 
   const availSynPages = getAvailableSynthPages();
   const items = [
-    { key: "lockPitch", label: "Pitch/Ratio", title: "Locks Tune, Ratios, Octaves & Lin Offsets across oscillators" },
+    {
+      key: "lockPitch",
+      label: "Pitch",
+      title: "Locks Tune, Ratios, Octaves & Lin Offsets across oscillators"
+    },
     ...availSynPages.map((p) => ({
       key: `lockSynPage${p}`,
       label: `SYN Page ${p}`,
@@ -335,7 +344,7 @@ function computeNextParentPatch() {
   if (candidates.length === 1) {
     return { ...candidates[0] };
   }
-  return blendChildrenLinear(candidates, defs);
+  return mixSelection(candidates, defs);
 }
 
 function populateSelectors() {
@@ -376,6 +385,7 @@ function updateHistoryButtons() {
 }
 
 function updateSelectionLabels() {
+  renderMix();
   const targetName = getActiveTargetName();
   const badge = el("activeSlotBadge");
   if (badge) {
@@ -501,9 +511,11 @@ function renderGrid() {
       toggleChildSelection(idx);
     });
 
+    tile.querySelector(".child-num").after(signature(patch,defs));
     grid.appendChild(tile);
   });
 
+  sortGrid();
   updateSelectionLabels();
 }
 
@@ -562,7 +574,7 @@ function buildParamItemElement(def, patch, displayLabel) {
   item.className = "param-item" + (locked ? " locked" : "");
   item.innerHTML = `
     <div class="param-head">
-      <span class="param-name" title="${def.name}">${displayLabel}</span>
+      <span class="param-name" ></span>
       <button type="button" class="lock-btn ${locked ? "locked" : ""}" title="${manualLocked ? "Locked individually (click to unlock)" : groupLocked ? "Locked by group toggle (click to also pin individually)" : "Unlocked (click to lock)"}">
         ${locked ? PADLOCK_CLOSED_SVG : PADLOCK_OPEN_SVG}
         <span>${badgeText}</span>
@@ -570,7 +582,7 @@ function buildParamItemElement(def, patch, displayLabel) {
     </div>
     <div class="param-controls">
       <input type="range" min="${min}" max="${max}" value="${val}" />
-      <span class="param-val">${val}</span>
+      <input class="param-val" type="number" step="1" />
     </div>
   `;
 
@@ -578,13 +590,9 @@ function buildParamItemElement(def, patch, displayLabel) {
   const readout = item.querySelector(".param-val");
   const lockBtn = item.querySelector(".lock-btn");
 
-  range.addEventListener("input", () => {
-    const nextVal = parseInt(range.value, 10);
-    readout.textContent = nextVal;
-    patch[def.id] = nextVal;
-    midi.sendParamValue(def, nextVal);
-  });
-
+  item.querySelector(".param-name").textContent=displayLabel;
+  item.querySelector(".param-name").title=def.name;
+  wireEditor(item, range, readout, def, patch);
   lockBtn.addEventListener("click", () => {
     if (state.manualLockedIds.has(def.id)) {
       state.manualLockedIds.delete(def.id);
@@ -598,6 +606,7 @@ function buildParamItemElement(def, patch, displayLabel) {
 }
 
 function renderInspector() {
+  drawEnvelopes();
   const machInfo = DN2_MAP.synthMachines[state.machineKey];
   const machineLabel = machInfo?.label || "Synth";
 
@@ -655,6 +664,7 @@ const MAX_HISTORY_LEVELS = 10;
 
 function captureSnapshot() {
   return {
+    studio: studioSnapshot(),
     machineKey: state.machineKey,
     parentPatch: state.parentPatch ? { ...state.parentPatch } : null,
     parentLabel: state.parentLabel,
@@ -667,6 +677,7 @@ function captureSnapshot() {
 
 function applySnapshot(snap) {
   if (!snap) return;
+  restoreStudio(snap.studio);
   if (snap.machineKey && DN2_MAP.synthMachines[snap.machineKey]) {
     state.machineKey = snap.machineKey;
     el("machineSelect").value = state.machineKey;
@@ -694,15 +705,15 @@ function pushUndoSnapshot() {
 }
 
 // Applies a new Synth Machine to the current patch while preserving compatible parameters (and supporting Undo)
-function applyMachineToCurrentPatch(nextMachineKey) {
+function applyMachineToCurrentPatch(nextMachineKey, silent=false) {
   const prevMachineKey = state.machineKey;
   if (nextMachineKey === prevMachineKey) return;
 
-  pushUndoSnapshot();
+  if(!silent) pushUndoSnapshot();
 
-  const prevDefs = getActiveParameterDefs(prevMachineKey, state.customModNames);
+  const prevDefs = currentParamDefs();
   const prevDefaults = createBasePatchValues(prevDefs);
-  const nextDefs = getActiveParameterDefs(nextMachineKey, state.customModNames);
+  const nextDefs = getActiveParameterDefs(nextMachineKey, {names:state.customModNames,ccMap:state.customCcMap});
   const nextDefaults = createBasePatchValues(nextDefs);
 
   const migratePatch = (oldPatch) => {
@@ -736,6 +747,7 @@ function applyMachineToCurrentPatch(nextMachineKey) {
     state.cloud = state.cloud.map(child => migratePatch(child));
   }
 
+  if(silent)return;
   flashParentAnchor();
   renderGrid();
   renderGroupLocks();
@@ -747,7 +759,7 @@ function applyMachineToCurrentPatch(nextMachineKey) {
 // Generate behavior:
 // - 0 selected children: parent stays unchanged, 16 new children generated from parent
 // - 1 selected child: selected child becomes new parent unchanged, 16 children generated with mutation weight
-// - 2+ selected children: equal linear blend becomes new parent, 16 children generated with mutation weight
+// - 2+ selected children: weighted mix becomes new parent, 16 children generated with mutation weight
 // - Selection is cleared after Generate
 function handleGenerate() {
   pushUndoSnapshot();
@@ -772,7 +784,7 @@ function handleGenerate() {
     flashParentAnchor();
     logText = `Child ${idx + 1} became new Parent Patch; generated 16 children.`;
   } else {
-    nextParent = blendChildrenLinear(candidates, defs);
+    nextParent = mixSelection(candidates, defs);
     state.parentPatch = nextParent;
     const parts = [];
     if (state.parentSelected) parts.push("Parent");
@@ -780,14 +792,15 @@ function handleGenerate() {
     const labelStr = parts.join(" + ");
     state.parentLabel = `Blended (${labelStr})`;
     flashParentAnchor();
-    logText = `Linear blend of (${labelStr}) became new Parent Patch; generated 16 children.`;
+    logText = `${el("mode").value} mix of (${labelStr}) became new Parent Patch; generated 16 children.`;
   }
 
+  if (!el("fixed").checked) rollSeed();
   state.cloud = generateCloud16(nextParent, defs, {
     mutationAmount: state.mutationAmount,
     xyTimbre: state.xyTimbre,
     xyEnv: state.xyEnv,
-    lockFlags: currentLockFlags()
+    ...generationSettings(), lockFlags: currentLockFlags()
   });
   state.parentSelected = false;
   state.selectedChildIndices = [];
@@ -797,6 +810,7 @@ function handleGenerate() {
   renderInspector();
   midi.sendPatch(state.parentPatch, defs, { machineTypeNrpn: currentMachineNrpn() });
   logMsg(logText);
+  rememberGeneration();
 }
 
 function handleInitPatch() {
@@ -833,7 +847,7 @@ function handleRandomizeAll() {
     if (standardMachines.length > 0) {
       const pickedKey = standardMachines[Math.floor(Math.random() * standardMachines.length)];
       if (pickedKey !== resolvedCur) {
-        state.machineKey = pickedKey;
+        applyMachineToCurrentPatch(pickedKey,true);
         el("machineSelect").value = state.machineKey;
         switchedMachineLabel = DN2_MAP.synthMachines[pickedKey]?.label || pickedKey;
       }
@@ -888,10 +902,12 @@ function loadPresetById(presetId, sendImmediately = true, autoCollapseDrawer = f
   const defs = currentParamDefs();
   const parentVals = createBasePatchValues(defs);
   for (const [k, v] of Object.entries(preset.values || {})) {
-    parentVals[k] = v;
+    const def=defs.find(d=>d.id===k);
+    if(def && Number.isFinite(v))parentVals[k]=quantize(v,def);
   }
 
   const mInfo = DN2_MAP.synthMachines[state.machineKey];
+  session.branch=0;
   state.parentPatch = parentVals;
   state.parentLabel = `${preset.name} (${mInfo.label})`;
   state.parentSelected = false;
@@ -900,7 +916,7 @@ function loadPresetById(presetId, sendImmediately = true, autoCollapseDrawer = f
     mutationAmount: state.mutationAmount,
     xyTimbre: state.xyTimbre,
     xyEnv: state.xyEnv,
-    lockFlags: currentLockFlags()
+    ...generationSettings(), lockFlags: currentLockFlags()
   });
   state.activeIndex = -1;
 
@@ -927,6 +943,7 @@ function setupXyPad(padId, puckId, readoutId, stateKey) {
     const yTopToBottom = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
     const y = 1 - yTopToBottom;
     state[stateKey] = { x, y };
+    liveXY();
     puck.style.left = `${(x * 100).toFixed(1)}%`;
     puck.style.top = `${(yTopToBottom * 100).toFixed(1)}%`;
     readout.textContent = `${Math.round(x * 100)}% · ${Math.round(y * 100)}%`;
@@ -943,8 +960,17 @@ function setupXyPad(padId, puckId, readoutId, stateKey) {
     updateFromClient(e.clientX, e.clientY);
   });
 
+  pad.addEventListener("lostpointercapture", () => { dragging=false; });
   pad.addEventListener("pointerup", () => {
+    const finishDrag = () => {
+    if (!dragging) return;
     dragging = false;
+    endLiveXY();
+  };
+
+  pad.addEventListener("lostpointercapture", finishDrag);
+  pad.addEventListener("pointerup", finishDrag);
+  pad.addEventListener("pointercancel", finishDrag);
   });
 }
 
@@ -1694,11 +1720,12 @@ function bindEvents() {
   updateLockMachineUI();
   setupXyPad("xyTimbrePad", "xyTimbrePuck", "xyTimbreReadout", "xyTimbre");
   setupXyPad("xyEnvPad", "xyEnvPuck", "xyEnvReadout", "xyEnv");
+  initStudio();
   bindEvents();
 
-  setSynRowOpen(false);
-  setRow2Open(false);
-  setModRowOpen(false);
+  setSynRowOpen(true);
+  setRow2Open(true);
+  setModRowOpen(true);
 
   state.xyTimbre = { x: 0.5, y: 0.5 };
   state.xyEnv = { x: 0.5, y: 0.5 };
@@ -1719,7 +1746,7 @@ function bindEvents() {
       mutationAmount: state.mutationAmount,
       xyTimbre: state.xyTimbre,
       xyEnv: state.xyEnv,
-      lockFlags: currentLockFlags()
+      ...generationSettings(), lockFlags: currentLockFlags()
     });
     renderGrid();
     renderInspector();
